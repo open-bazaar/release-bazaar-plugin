@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Prepare fixture plugin
+        run: |
+          mkdir -p /tmp/demo-plugin
+          cat <<'JSON' > /tmp/demo-plugin/plugin.json
+          {
+            "id": "demo-harness",
+            "name": "Demo Harness",
+            "kind": "harness",
+            "version": "0.4.0-rc.1",
+            "apiVersion": 1,
+            "minHostVersion": "0.4.0-rc.1",
+            "license": "Apache-2.0",
+            "main": "index.js"
+          }
+          JSON
+          printf 'Apache-2.0\n' > /tmp/demo-plugin/LICENSE
+          printf 'export async function inspect() { return { available: true }; }\n' > /tmp/demo-plugin/index.js
+
+      - name: Smoke test composite action (dry-run)
+        id: release
+        uses: ./
+        with:
+          working-directory: /tmp/demo-plugin
+          dry-run: 'true'
+
+      - name: Verify action outputs and artifacts
+        run: |
+          test "${{ steps.release.outputs.tag }}" = "v0.4.0-rc.1"
+          test "${{ steps.release.outputs.plugin-id }}" = "demo-harness"
+          test "${{ steps.release.outputs.kind }}" = "harness"
+          test "${{ steps.release.outputs.prerelease }}" = "true"
+          test -f "${{ steps.release.outputs.zip-path }}"
+          test -f "${{ steps.release.outputs.checksums-path }}"
+          (cd /tmp/demo-plugin && sha256sum -c SHA256SUMS.txt)
