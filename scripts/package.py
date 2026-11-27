@@ -70,7 +70,15 @@ def is_excluded(rel: Path) -> bool:
     if len(parts) == 1 and README_RE.fullmatch(parts[0]):
         return True
     name = parts[-1]
-    if name.endswith(".test.js") or name.endswith(".test.ts") or name.endswith(".spec.js"):
+    if (
+        name.endswith(".test.lua")
+        or name.endswith(".spec.lua")
+        or name.endswith("_test.lua")
+        or name.endswith("_spec.lua")
+        or name.endswith(".test.js")
+        or name.endswith(".test.ts")
+        or name.endswith(".spec.js")
+    ):
         return True
     return False
 
@@ -182,7 +190,10 @@ def package_plugin(
         main_file = manifest.get("main")
         if not isinstance(main_file, str) or not main_file.strip():
             fail(f"{kind} plugin.json missing main entrypoint")
-        required.add(main_file.strip())
+        main_clean = main_file.strip()
+        if not main_clean.lower().endswith(".lua"):
+            fail(f"{kind} plugin.json main entrypoint must be a .lua module, got {main_clean!r}")
+        required.add(main_clean)
 
     missing = sorted(r for r in required if r not in rel_set)
     if missing:

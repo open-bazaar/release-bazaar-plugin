@@ -28,11 +28,13 @@ class PackagePluginTests(unittest.TestCase):
                     "apiVersion": 1,
                     "minHostVersion": "0.4.0-rc.1",
                     "license": "Apache-2.0",
-                    "main": "index.js",
+                    "main": "index.lua",
                 },
                 {
                     "LICENSE": "Apache-2.0\n",
-                    "index.js": "export async function inspect() {}\n",
+                    "index.lua": "return { inspect = function() return { available = true } end }\n",
+                    "helper_test.lua": "-- excluded test\n",
+                    "unit.spec.lua": "-- excluded spec\n",
                     "README.md": "ignored\n",
                 },
             )
@@ -44,9 +46,11 @@ class PackagePluginTests(unittest.TestCase):
             with zipfile.ZipFile(out["zip-path"]) as zf:
                 names = zf.namelist()
                 self.assertIn("plugin.json", names)
-                self.assertIn("index.js", names)
+                self.assertIn("index.lua", names)
                 self.assertIn("LICENSE", names)
                 self.assertNotIn("README.md", names)
+                self.assertNotIn("helper_test.lua", names)
+                self.assertNotIn("unit.spec.lua", names)
 
     def test_rejects_tag_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,9 +65,9 @@ class PackagePluginTests(unittest.TestCase):
                     "apiVersion": 1,
                     "minHostVersion": "0.4.0-rc.1",
                     "license": "Apache-2.0",
-                    "main": "index.js",
+                    "main": "index.lua",
                 },
-                {"LICENSE": "Apache-2.0\n", "index.js": "export function start() {}\n"},
+                {"LICENSE": "Apache-2.0\n", "index.lua": "return { connect = function() end }\n"},
             )
             with self.assertRaises(SystemExit):
                 package_plugin(root, input_tag="v1.0.1")
@@ -81,9 +85,29 @@ class PackagePluginTests(unittest.TestCase):
                     "apiVersion": 1,
                     "minHostVersion": "0.4.0-rc.1",
                     "license": "Apache-2.0",
+                    "main": "index.lua",
+                },
+                {"index.lua": "return { connect = function() end }\n"},
+            )
+            with self.assertRaises(SystemExit):
+                package_plugin(root)
+
+    def test_rejects_non_lua_entrypoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_plugin(
+                root,
+                {
+                    "id": "channel-demo",
+                    "name": "Demo Channel",
+                    "kind": "channel",
+                    "version": "1.0.0",
+                    "apiVersion": 1,
+                    "minHostVersion": "0.4.0-rc.1",
+                    "license": "Apache-2.0",
                     "main": "index.js",
                 },
-                {"index.js": "export function start() {}\n"},
+                {"LICENSE": "Apache-2.0\n", "index.js": "export function connect() {}\n"},
             )
             with self.assertRaises(SystemExit):
                 package_plugin(root)
