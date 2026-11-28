@@ -7,7 +7,7 @@ branding:
 
 inputs:
   tag:
-    description: 'Tag to validate and publish (defaults to GITHUB_REF_NAME on tag push, or v<plugin.json version> otherwise)'
+    description: 'Tag to validate and publish (defaults to GITHUB_REF_NAME on tag push, or v<plugin.toml version> otherwise)'
     required: false
     default: ''
   dry-run:
@@ -15,7 +15,7 @@ inputs:
     required: false
     default: 'false'
   working-directory:
-    description: 'Plugin repository root directory containing plugin.json'
+    description: 'Plugin repository root directory containing plugin.toml'
     required: false
     default: '.'
   token:
@@ -28,10 +28,10 @@ outputs:
     description: 'Resolved release tag (v<version>)'
     value: ${{ steps.pack.outputs.tag }}
   version:
-    description: 'Plugin semantic version from plugin.json'
+    description: 'Plugin semantic version from plugin.toml'
     value: ${{ steps.pack.outputs.version }}
   plugin-id:
-    description: 'Plugin identifier from plugin.json'
+    description: 'Plugin identifier from plugin.toml'
     value: ${{ steps.pack.outputs.plugin-id }}
   kind:
     description: 'Plugin kind'

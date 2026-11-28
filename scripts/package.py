@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import datetime
 import hashlib
-import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -109,29 +109,29 @@ def package_plugin(
     ref_name: str = "",
     ref_type: str = "",
 ) -> dict[str, str]:
-    manifest_path = root / "plugin.json"
+    manifest_path = root / "plugin.toml"
     if not manifest_path.is_file() or manifest_path.is_symlink():
-        fail("plugin.json not found at repository root")
+        fail("plugin.toml not found at repository root")
 
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        fail(f"plugin.json is not valid JSON: {exc}")
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        fail(f"plugin.toml is not valid TOML: {exc}")
 
     if not isinstance(manifest, dict):
-        fail("plugin.json must be a JSON object")
+        fail("plugin.toml must be a TOML table")
 
-    for field in ("id", "name", "kind", "version", "minHostVersion", "license"):
+    for field in ("id", "name", "kind", "version", "min_host_version", "license"):
         val = manifest.get(field)
         if not isinstance(val, str) or not val.strip():
-            fail(f"plugin.json missing required string field: {field}")
+            fail(f"plugin.toml missing required string field: {field}")
 
     plugin_id = manifest["id"].strip()
     if not PLUGIN_ID_RE.fullmatch(plugin_id):
         fail(f"invalid plugin id: {plugin_id!r}")
 
-    if manifest.get("apiVersion") != 1:
-        fail(f"unsupported apiVersion: {manifest.get('apiVersion')!r}")
+    if type(manifest.get("api_version")) is not int or manifest.get("api_version") != 1:
+        fail(f"unsupported api_version: {manifest.get('api_version')!r}")
 
     version = manifest["version"].strip()
     semver_match = SEMVER_RE.fullmatch(version)
@@ -139,9 +139,9 @@ def package_plugin(
         fail(f"version must be valid canonical semver, got {version!r}")
     is_prerelease = bool(semver_match.group(4))
 
-    min_host = manifest["minHostVersion"].strip()
+    min_host = manifest["min_host_version"].strip()
     if not SEMVER_RE.fullmatch(min_host):
-        fail(f"minHostVersion must be valid canonical semver, got {min_host!r}")
+        fail(f"min_host_version must be valid canonical semver, got {min_host!r}")
 
     kind = manifest["kind"].strip()
     if kind not in VALID_KINDS:
@@ -158,7 +158,7 @@ def package_plugin(
 
     if target_tag != expected_tag:
         fail(
-            f"tag {target_tag!r} does not match plugin.json version {version!r} "
+            f"tag {target_tag!r} does not match plugin.toml version {version!r} "
             f"(expected {expected_tag!r})"
         )
 
@@ -181,7 +181,7 @@ def package_plugin(
         files.append((rel_posix, p))
 
     rel_set = {rel for rel, _ in files}
-    required = {"plugin.json"}
+    required = {"plugin.toml"}
 
     if not any(name in rel_set for name in LICENSE_FILES):
         fail(f"missing license file at archive root (expected one of {', '.join(LICENSE_FILES)})")
@@ -189,10 +189,10 @@ def package_plugin(
     if kind != "theme":
         main_file = manifest.get("main")
         if not isinstance(main_file, str) or not main_file.strip():
-            fail(f"{kind} plugin.json missing main entrypoint")
+            fail(f"{kind} plugin.toml missing main entrypoint")
         main_clean = main_file.strip()
         if not main_clean.lower().endswith(".lua"):
-            fail(f"{kind} plugin.json main entrypoint must be a .lua module, got {main_clean!r}")
+            fail(f"{kind} plugin.toml main entrypoint must be a .lua module, got {main_clean!r}")
         required.add(main_clean)
 
     missing = sorted(r for r in required if r not in rel_set)

@@ -1,4 +1,3 @@
-import json
 import tempfile
 import unittest
 import zipfile
@@ -7,9 +6,24 @@ from pathlib import Path
 from scripts.package import package_plugin
 
 
+def _toml_lines(manifest: dict) -> str:
+    lines: list[str] = []
+    for key, val in manifest.items():
+        if isinstance(val, bool):
+            lines.append(f"{key} = {'true' if val else 'false'}")
+        elif isinstance(val, int):
+            lines.append(f"{key} = {val}")
+        elif isinstance(val, str):
+            escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+            lines.append(f'{key} = "{escaped}"')
+        else:
+            raise TypeError(f"unsupported test manifest value: {val!r}")
+    return "\n".join(lines) + "\n"
+
+
 class PackagePluginTests(unittest.TestCase):
     def _write_plugin(self, root: Path, manifest: dict, files: dict[str, str]) -> None:
-        (root / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (root / "plugin.toml").write_text(_toml_lines(manifest), encoding="utf-8")
         for rel, content in files.items():
             path = root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -25,8 +39,8 @@ class PackagePluginTests(unittest.TestCase):
                     "name": "Demo Harness",
                     "kind": "harness",
                     "version": "0.4.0-rc.1",
-                    "apiVersion": 1,
-                    "minHostVersion": "0.4.0-rc.1",
+                    "api_version": 1,
+                    "min_host_version": "0.4.0-rc.1",
                     "license": "Apache-2.0",
                     "main": "index.lua",
                 },
@@ -45,7 +59,7 @@ class PackagePluginTests(unittest.TestCase):
             self.assertTrue(Path(out["checksums-path"]).is_file())
             with zipfile.ZipFile(out["zip-path"]) as zf:
                 names = zf.namelist()
-                self.assertIn("plugin.json", names)
+                self.assertIn("plugin.toml", names)
                 self.assertIn("index.lua", names)
                 self.assertIn("LICENSE", names)
                 self.assertNotIn("README.md", names)
@@ -62,8 +76,8 @@ class PackagePluginTests(unittest.TestCase):
                     "name": "Demo Channel",
                     "kind": "channel",
                     "version": "1.0.0",
-                    "apiVersion": 1,
-                    "minHostVersion": "0.4.0-rc.1",
+                    "api_version": 1,
+                    "min_host_version": "0.4.0-rc.1",
                     "license": "Apache-2.0",
                     "main": "index.lua",
                 },
@@ -82,8 +96,8 @@ class PackagePluginTests(unittest.TestCase):
                     "name": "Demo Channel",
                     "kind": "channel",
                     "version": "1.0.0",
-                    "apiVersion": 1,
-                    "minHostVersion": "0.4.0-rc.1",
+                    "api_version": 1,
+                    "min_host_version": "0.4.0-rc.1",
                     "license": "Apache-2.0",
                     "main": "index.lua",
                 },
@@ -102,12 +116,36 @@ class PackagePluginTests(unittest.TestCase):
                     "name": "Demo Channel",
                     "kind": "channel",
                     "version": "1.0.0",
-                    "apiVersion": 1,
-                    "minHostVersion": "0.4.0-rc.1",
+                    "api_version": 1,
+                    "min_host_version": "0.4.0-rc.1",
                     "license": "Apache-2.0",
-                    "main": "index.js",
+                    "main": "index.lua",
                 },
                 {"LICENSE": "Apache-2.0\n", "index.js": "export function connect() {}\n"},
+            )
+            (root / "plugin.toml").write_text(
+                (root / "plugin.toml").read_text(encoding="utf-8").replace("index.lua", "index.js"),
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit):
+                package_plugin(root)
+
+    def test_rejects_bool_api_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_plugin(
+                root,
+                {
+                    "id": "channel-demo",
+                    "name": "Demo Channel",
+                    "kind": "channel",
+                    "version": "1.0.0",
+                    "api_version": True,
+                    "min_host_version": "0.4.0-rc.1",
+                    "license": "Apache-2.0",
+                    "main": "index.lua",
+                },
+                {"LICENSE": "Apache-2.0\n", "index.lua": "return { connect = function() end }\n"},
             )
             with self.assertRaises(SystemExit):
                 package_plugin(root)
