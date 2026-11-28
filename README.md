@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: open-bazaar/release-bazaar-plugin@v1
+      - uses: open-bazaar/release-bazaar-plugin@v0
         with:
           tag: ${{ inputs.tag }}
           dry-run: ${{ inputs.dry_run || false }}
