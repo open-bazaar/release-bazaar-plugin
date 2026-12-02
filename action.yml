@@ -31,7 +31,7 @@ outputs:
     description: 'Plugin semantic version from plugin.toml'
     value: ${{ steps.pack.outputs.version }}
   plugin-id:
-    description: 'Plugin identifier from plugin.toml'
+    description: 'Plugin identifier from the name field in plugin.toml'
     value: ${{ steps.pack.outputs.plugin-id }}
   kind:
     description: 'Plugin kind'

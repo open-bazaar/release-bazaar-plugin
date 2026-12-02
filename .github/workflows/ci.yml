@@ -21,17 +21,16 @@ jobs:
         run: |
           mkdir -p /tmp/demo-plugin
           cat <<'TOML' > /tmp/demo-plugin/plugin.toml
-          id = "demo-harness"
-          name = "Demo Harness"
+          name = "demo-harness"
           kind = "harness"
           version = "0.4.0-rc.1"
-          api_version = 1
-          min_host_version = "0.4.0-rc.1"
-          license = "Apache-2.0"
           main = "index.lua"
+          [locales]
+          en = "en.json"
           TOML
           printf 'Apache-2.0\n' > /tmp/demo-plugin/LICENSE
           printf 'return { inspect = function() return { available = true } end }\n' > /tmp/demo-plugin/index.lua
+          printf '{"plugin.description":"Demo harness"}\n' > /tmp/demo-plugin/en.json
 
       - name: Smoke test composite action (dry-run)
         id: release

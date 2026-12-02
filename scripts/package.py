@@ -16,24 +16,15 @@ from pathlib import Path
 MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 MIN_ZIP_TIMESTAMP = 315532800  # 1980-01-01T00:00:00Z
 
-PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 README_RE = re.compile(r"^README(?:\.[^.]+)?\.md$", re.IGNORECASE)
-VALID_KINDS = {
-    "channel",
-    "harness",
-    "bridge",
-    "config-source",
-    "db-resolver",
-    "theme",
-    "auth",
-    "extension",
-    "relay",
-}
+VALID_KINDS = {"channel", "harness", "starlink", "locale"}
+MANIFEST_FIELDS = {"name", "version", "kind", "main", "description", "permissions", "options", "locales"}
 EXCLUDED_TOP_LEVEL = {
     "README.md",
     "CHANGELOG.md",
@@ -51,7 +42,6 @@ EXCLUDED_TOP_LEVEL = {
     "plugin.zip.sha256",
     "SHA256SUMS.txt",
 }
-LICENSE_FILES = ("LICENSE", "LICENSE.txt", "NOTICE")
 
 
 def fail(message: str) -> None:
@@ -121,31 +111,49 @@ def package_plugin(
     if not isinstance(manifest, dict):
         fail("plugin.toml must be a TOML table")
 
-    for field in ("id", "name", "kind", "version", "min_host_version", "license"):
+    unknown = manifest.keys() - MANIFEST_FIELDS
+    if unknown:
+        fail(f"plugin.toml unknown fields: {', '.join(sorted(unknown))}")
+
+    for field in ("name", "kind", "version"):
         val = manifest.get(field)
         if not isinstance(val, str) or not val.strip():
             fail(f"plugin.toml missing required string field: {field}")
 
-    plugin_id = manifest["id"].strip()
-    if not PLUGIN_ID_RE.fullmatch(plugin_id):
-        fail(f"invalid plugin id: {plugin_id!r}")
+    plugin_name = manifest["name"]
+    if not PLUGIN_NAME_RE.fullmatch(plugin_name):
+        fail(f"invalid plugin name: {plugin_name!r}")
 
-    if type(manifest.get("api_version")) is not int or manifest.get("api_version") != 1:
-        fail(f"unsupported api_version: {manifest.get('api_version')!r}")
-
-    version = manifest["version"].strip()
+    version = manifest["version"]
     semver_match = SEMVER_RE.fullmatch(version)
     if not semver_match:
         fail(f"version must be valid canonical semver, got {version!r}")
     is_prerelease = bool(semver_match.group(4))
 
-    min_host = manifest["min_host_version"].strip()
-    if not SEMVER_RE.fullmatch(min_host):
-        fail(f"min_host_version must be valid canonical semver, got {min_host!r}")
-
-    kind = manifest["kind"].strip()
+    kind = manifest["kind"]
     if kind not in VALID_KINDS:
         fail(f"unsupported plugin kind: {kind!r}")
+
+    locales = manifest.get("locales", {})
+    options = manifest.get("options", {})
+    permissions = manifest.get("permissions", {})
+    for field, value in (("locales", locales), ("options", options), ("permissions", permissions)):
+        if not isinstance(value, dict):
+            fail(f"plugin.toml {field} must be a table")
+    main_file = manifest.get("main", "")
+    if not isinstance(main_file, str):
+        fail("plugin.toml main must be a string")
+    if kind == "locale":
+        if main_file or not locales or options:
+            fail("locale packages require catalogs and cannot declare main or options")
+        if any(permissions.values()):
+            fail("locale packages cannot ask for permissions")
+    elif not main_file.endswith(".lua"):
+        fail(f"{kind} plugin.toml main entrypoint must be a .lua module, got {main_file!r}")
+
+    for catalog in locales.values():
+        if not isinstance(catalog, str) or not catalog.endswith(".json"):
+            fail(f"plugin.toml locale must be a JSON file in the package, got {catalog!r}")
 
     expected_tag = f"v{version}"
     clean_input_tag = input_tag.strip()
@@ -181,19 +189,9 @@ def package_plugin(
         files.append((rel_posix, p))
 
     rel_set = {rel for rel, _ in files}
-    required = {"plugin.toml"}
-
-    if not any(name in rel_set for name in LICENSE_FILES):
-        fail(f"missing license file at archive root (expected one of {', '.join(LICENSE_FILES)})")
-
-    if kind != "theme":
-        main_file = manifest.get("main")
-        if not isinstance(main_file, str) or not main_file.strip():
-            fail(f"{kind} plugin.toml missing main entrypoint")
-        main_clean = main_file.strip()
-        if not main_clean.lower().endswith(".lua"):
-            fail(f"{kind} plugin.toml main entrypoint must be a .lua module, got {main_clean!r}")
-        required.add(main_clean)
+    required = {"plugin.toml", *locales.values()}
+    if main_file:
+        required.add(main_file)
 
     missing = sorted(r for r in required if r not in rel_set)
     if missing:
@@ -221,14 +219,14 @@ def package_plugin(
     checksums_path.write_text(f"{sha}  plugin.zip\n", encoding="utf-8")
 
     print(
-        f"Packaged {plugin_id} {version} ({kind}): "
+        f"Packaged {plugin_name} {version} ({kind}): "
         f"{len(files)} files, {len(raw)} bytes, sha256={sha}, prerelease={str(is_prerelease).lower()}"
     )
 
     return {
         "tag": target_tag,
         "version": version,
-        "plugin-id": plugin_id,
+        "plugin-id": plugin_name,
         "kind": kind,
         "sha256": sha,
         "bytes": str(len(raw)),
