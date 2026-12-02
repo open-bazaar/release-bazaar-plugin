@@ -19,7 +19,7 @@ MIN_ZIP_TIMESTAMP = 315532800  # 1980-01-01T00:00:00Z
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 README_RE = re.compile(r"^README(?:\.[^.]+)?\.md$", re.IGNORECASE)
@@ -127,7 +127,7 @@ def package_plugin(
     version = manifest["version"]
     semver_match = SEMVER_RE.fullmatch(version)
     if not semver_match:
-        fail(f"version must be semantic, got {version!r}")
+        fail(f"version must be valid canonical semver, got {version!r}")
     is_prerelease = bool(semver_match.group(4))
 
     kind = manifest["kind"]

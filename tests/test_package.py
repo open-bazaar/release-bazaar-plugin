@@ -68,6 +68,18 @@ class PackagePluginTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package_plugin(root, input_tag="v1.0.1")
 
+    def test_numeric_prerelease_identifiers(self) -> None:
+        for version, valid in (("1.0.0-01", False), ("1.0.0-rc.01", False),
+                               ("1.0.0-rc.0", True), ("1.0.0-0alpha", True), ("1.0.0+001", True)):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self._write_plugin(root, {"name": "demo", "kind": "channel", "version": version, "main": "main.lua"})
+                if valid:
+                    self.assertEqual(package_plugin(root)["version"], version)
+                else:
+                    with self.assertRaises(SystemExit):
+                        package_plugin(root)
+
     def test_rejects_obsolete_schema(self) -> None:
         for field, value in (("id", "demo"), ("api_version", 1), ("min_host_version", "0.4.0"), ("license", "MIT")):
             with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
