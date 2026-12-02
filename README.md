@@ -1,8 +1,12 @@
 # release-bazaar-plugin
 
-GitHub Action to validate, deterministically package, and publish Bazaar Compute 0.4 plugins (`channel`, `harness`, `bridge`, `config-source`, `db-resolver`, `theme`, `auth`, `extension`, `relay`) to GitHub Releases.
+GitHub Action to validate, deterministically package, and publish Bazaar Compute 0.4 plugins (`channel`, `harness`, `starlink`, `locale`) to GitHub Releases.
 
 Add the `bazaar-compute-plugin` topic to your repository so `bcn plugin search` discovers your plugin automatically via GitHub Topic search.
+
+The manifest requires `name`, `version`, and `kind`; `name` is the plugin identifier returned by the `plugin-id` output. Executable plugins also require a `.lua` `main`. The obsolete `id`, `api_version`, `min_host_version`, and `license` manifest fields are not supported. License files are included when present.
+
+Any kind may declare `[locales]` with language tags mapped to packaged JSON catalogs. A `locale` package must contain catalogs and cannot declare an entrypoint, options, or permissions. Run `open-bazaar/test-bazaar-plugin/offline@v0` before releasing to check installation and catalog contents with BCN.
 
 ## Usage
 
